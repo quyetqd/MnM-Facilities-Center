@@ -26,8 +26,8 @@ const CONFIG = {
   ],
    
   dataUrl: "https://script.google.com/macros/s/AKfycbyzBIYqE7vsmvGVjFwp4cO7rKOznOa45gT-uVGatlNEu1A4P9haLkGOCtFl_6hszYve-g/exec",
-  dayStart: 8,               // first hour shown in Reservation Status
-  dayEnd: 20,                // last hour shown in Reservation Status
+  dayStart: 0,               // first hour shown in Reservation Status
+  dayEnd: 24,                // last hour shown in Reservation Status
   timeZone: "Asia/Seoul",
   timeZoneLabel: "KST"
 };
@@ -795,7 +795,8 @@ const CONFIG = {
 
     let html = `<div class="tl" style="--hours:${CONFIG.dayEnd - CONFIG.dayStart}">`;
     html += '<div class="tl-row tl-scale"><div class="tl-head">Equipment</div><div class="tl-track">';
-    for (let h = CONFIG.dayStart; h < CONFIG.dayEnd; h++) {
+    const step = CONFIG.dayEnd - CONFIG.dayStart > 12 ? 2 : 1;
+    for (let h = CONFIG.dayStart; h < CONFIG.dayEnd; h += step) {
       html += `<span class="tick" style="left:${pct(h * 60)}%">${pad(h)}:00</span>`;
     }
     html += "</div></div>";
@@ -812,8 +813,10 @@ const CONFIG = {
         const left = pct(r.s);
         const width = pct(r.e) - left;
         const done = isPast || (isToday && r.e <= now.minutes);
+        const unit = step * 60;
         const label = r.s <= 0 && r.e >= 24 * 60 ? "All day"
-                    : r.e - r.s >= 120 ? `${toHHMM(r.s)}–${toHHMM(r.e)}` : toHHMM(r.s);
+                    : r.e - r.s >= 2 * unit ? `${toHHMM(r.s)}–${toHHMM(r.e)}`
+                    : r.e - r.s >= unit ? toHHMM(r.s) : "";
         html += `<div class="slot${done ? " done" : ""}" style="left:calc(${left}% + 1px);width:calc(${width}% - 2px)" ` +
                 `title="${esc(eq.name)}: reserved ${toHHMM(r.s)}–${toHHMM(r.e)}" aria-hidden="true">${label}</div>`;
       });

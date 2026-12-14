@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -9,13 +10,16 @@
 /* ==========================================================================
    SETTINGS: edit this block only.
 
+   bookOnSite  true: Reserve opens this site's booking window, where people pick
+               one or more 1-hour slots. false: Reserve opens bookingUrl.
    bookingUrl  Google Calendar booking page link of each equipment, e.g.
                "https://calendar.app.google/AbCdEf123456"
    photo       Optional. Add  photo: "images/my-photo.jpg"  to a line to
                replace its built-in photo.
    dataUrl     Web app URL of the Google Apps Script (Code.gs), ending in /exec.
                It feeds live reservations to the Reservation Status and
-               My Reservations sheets. Leave "" to show example data.
+               My Reservations sheets and saves bookings made on this site.
+               Leave "" to show example data.
    ========================================================================== */
 const CONFIG = {
   equipment: [
@@ -25,6 +29,7 @@ const CONFIG = {
     { code: "MnM-04", name: "Electroless Plating", detail: "Metallic Surface Functionalization", bookingUrl: "https://calendar.google.com/calendar/u/0/appointments/schedules/AcZssZ0_jedjEpwmYoXGpm7Mff96qRXAs0vQnjm14DPov1Ae6UhEzHo-wpiL39DPkpAP3QZinMfgKmjn" }
   ],
    
+  bookOnSite: true,          // false: Reserve opens the Google booking pages above
   dataUrl: "https://script.google.com/macros/s/AKfycbyzBIYqE7vsmvGVjFwp4cO7rKOznOa45gT-uVGatlNEu1A4P9haLkGOCtFl_6hszYve-g/exec",
   dayStart: 0,               // first hour shown in Reservation Status
   dayEnd: 24,                // last hour shown in Reservation Status
@@ -157,8 +162,8 @@ const CONFIG = {
   .eq-body p { margin: 4px 0 18px; color: var(--slate); }
   .btn-reserve {
     display: flex; align-items: center; justify-content: center;
-    min-height: 48px; margin-top: auto; padding: 12px 18px;
-    border-radius: 8px;
+    width: 100%; min-height: 48px; margin-top: auto; padding: 12px 18px;
+    border: 0; border-radius: 8px; cursor: pointer;
     background: var(--cobalt); color: #FFFFFF;
     font-size: 16px; font-weight: 600; text-decoration: none;
     transition: background-color .14s ease;
@@ -199,6 +204,8 @@ const CONFIG = {
   .key.available { background: var(--paper); border: 1px solid var(--line); }
   .key.past { background: repeating-linear-gradient(135deg, #DDE4F1 0 3px, #FFFFFF 3px 6px); border: 1px solid var(--line); }
   .key.now { width: 2px; height: 16px; border-radius: 1px; background: var(--now); }
+  .key.selected { background: var(--cobalt); }
+  .key.taken { background: #DDE4F1; border: 1px solid var(--line); }
 
   .day-row {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
@@ -215,7 +222,10 @@ const CONFIG = {
   .status-card { height: 100%; padding: 14px 16px 16px; border: 1px solid var(--line); border-radius: 10px; }
   .sc-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
   .sc-top .code { color: var(--cobalt); font-size: 13px; font-weight: 500; }
-  .sc-link { color: var(--cobalt); font-size: 14px; font-weight: 600; text-decoration: none; }
+  .sc-link {
+    padding: 0; border: 0; background: none; cursor: pointer;
+    color: var(--cobalt); font-size: 14px; font-weight: 600; text-decoration: none;
+  }
   .sc-link:hover { text-decoration: underline; }
   .status-card .name { margin-top: 2px; font-size: 16px; font-weight: 600; line-height: 1.3; }
   .state { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 15px; font-weight: 600; }
@@ -257,13 +267,28 @@ const CONFIG = {
   }
   .slot {
     position: absolute; top: 12px; bottom: 12px; z-index: 1;
-    display: flex; align-items: center;
+    display: flex; flex-direction: column; justify-content: center; align-items: flex-start;
     overflow: hidden; padding: 0 8px;
     border-radius: 6px;
     background: var(--cobalt); color: #FFFFFF;
-    font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap;
+    font-size: 13px; font-weight: 500; line-height: 1.25; font-variant-numeric: tabular-nums; white-space: nowrap;
   }
+  .slot > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .slot-who { font-weight: 600; }
+  .slot-who + .slot-time { font-size: 12px; opacity: .85; }
   .slot.done { background: #8EA6E0; }
+
+  /* Who reserved what, listed in each status card */
+  .sc-list {
+    display: grid; gap: 4px;
+    margin: 12px 0 0; padding: 10px 0 0;
+    border-top: 1px solid var(--line);
+    list-style: none; font-size: 14px;
+  }
+  .sc-list li { display: flex; align-items: baseline; gap: 10px; }
+  .sc-list li.done { color: var(--slate); }
+  .sc-time { flex: none; color: var(--slate); font-variant-numeric: tabular-nums; }
+  .sc-who { min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
   .tl-now {
     position: absolute; top: 0; bottom: 0; z-index: 0;
     left: calc(var(--head) + (100% - var(--head)) * var(--p));
@@ -291,9 +316,6 @@ const CONFIG = {
   .lookup input:focus { outline: 2px solid var(--cobalt); outline-offset: -1px; border-color: var(--cobalt); }
   .lookup input[aria-invalid="true"] { border-color: var(--red); }
   .field-error { grid-column: 1 / -1; margin: 0; color: var(--red); font-size: 14px; }
-  .hint { grid-column: 1 / -1; margin: 0; color: var(--slate); font-size: 14px; }
-  .hint .link-btn { margin-left: 4px; font-size: 14px; }
-  .link-btn[disabled] { color: var(--slate); opacity: .6; cursor: default; text-decoration: none; }
   .btn-primary {
     height: 48px; padding: 0 22px;
     border: 0; border-radius: 8px;
@@ -350,6 +372,68 @@ const CONFIG = {
     margin: 0; padding: 36px 24px;
     border: 1px dashed var(--line); border-radius: 12px;
     color: var(--slate); text-align: center;
+  }
+
+  /* ---------- Booking window: pick several 1-hour slots ---------- */
+  .book {
+    width: min(720px, calc(100% - 24px)); max-height: calc(100% - 24px);
+    padding: 0; overflow: auto;
+    border: 0; border-radius: 14px;
+    background: var(--paper); color: var(--ink);
+    box-shadow: 0 24px 64px rgba(13, 27, 62, .28);
+  }
+  .book::backdrop { background: rgba(13, 27, 62, .5); }
+  .book-inner { padding: 24px 24px 22px; }
+  .book-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 6px; }
+  .book-top .code { color: var(--cobalt); font-size: 13px; font-weight: 500; }
+  .book-top h2 { margin: 2px 0 0; font-size: 22px; font-weight: 600; line-height: 1.25; }
+  .book-lede { margin: 0 0 16px; color: var(--slate); font-size: 14px; }
+  .book .date-nav { margin-bottom: 14px; }
+  .icon-btn[disabled] { opacity: .45; cursor: default; }
+  .book-day { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; font-size: 16px; font-weight: 600; }
+  .hours { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin: 0 0 12px; }
+  .hours .message { grid-column: 1 / -1; }
+  .hour {
+    height: 44px; padding: 0;
+    border: 1px solid var(--line); border-radius: 8px;
+    background: var(--paper); color: var(--ink);
+    font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; cursor: pointer;
+  }
+  .hour:not(.taken):not(.past):not([aria-pressed="true"]):hover { border-color: var(--cobalt); color: var(--cobalt); }
+  .hour[aria-pressed="true"] { border-color: var(--cobalt); background: var(--cobalt); color: #FFFFFF; }
+  .hour.taken, .hour.past { cursor: not-allowed; }
+  .hour.taken { border-color: #DDE4F1; background: #DDE4F1; color: var(--slate); text-decoration: line-through; }
+  .hour.past { background: repeating-linear-gradient(135deg, #EEF1F7 0 3px, #FFFFFF 3px 6px); color: #9AA6BF; }
+  .hour:focus-visible { outline: 3px solid var(--cobalt); outline-offset: 2px; }
+  .book .legend { margin-bottom: 16px; }
+  .book-summary {
+    margin: 0 0 18px; padding: 12px 14px;
+    border-radius: 8px; background: var(--mist-2);
+    color: var(--slate); font-size: 14px;
+  }
+  .book-sum-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; color: var(--ink); font-weight: 600; }
+  .book-sum-head .link-btn { font-size: 14px; }
+  .book-list { margin: 6px 0 0; padding-left: 18px; color: var(--ink); }
+  .book-list li { font-variant-numeric: tabular-nums; }
+  .book-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .book-form label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
+  .book-form input {
+    width: 100%; height: 44px; padding: 0 12px;
+    border: 1px solid var(--line); border-radius: 8px;
+    background: var(--paper); font-weight: 400;
+  }
+  .book-form input:focus { outline: 2px solid var(--cobalt); outline-offset: -1px; border-color: var(--cobalt); }
+  .book-form .field-error { grid-column: 1 / -1; }
+  .book-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; }
+  .book-ok { display: flex; align-items: center; gap: 8px; margin: 10px 0 4px; color: var(--green); font-size: 18px; font-weight: 600; }
+  .book-ok::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: currentColor; flex: none; }
+  #book-done .book-list { margin: 0 0 14px; }
+  #book-done .book-lede { margin-bottom: 20px; }
+  @media (max-width: 560px) {
+    .book-inner { padding: 20px 16px 18px; }
+    .hours { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .book-form { grid-template-columns: 1fr; }
+    .book-actions .btn-primary { width: 100%; }
   }
 
   /* ---------- Footer, toast ---------- */
@@ -450,7 +534,7 @@ const CONFIG = {
         <div class="wrap">
           <div class="panel-head">
             <h2>Equipment Reservation</h2>
-            <p>Reserve Equipment opens the system's Google Calendar booking page in a new tab.</p>
+            <p id="reserve-note">Reserve Equipment lets you pick one or more 1-hour time slots, then enter your name and email.</p>
           </div>
           <ul class="eq-grid" id="equipment-list"></ul>
         </div>
@@ -512,14 +596,6 @@ const CONFIG = {
           <p class="field-error" id="email-error" hidden></p>
         </form>
 
-        <form class="lookup" id="verify" novalidate hidden>
-          <label for="code">Verification code</label>
-          <input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" aria-describedby="code-hint code-error">
-          <button class="btn-primary" id="verify-btn" type="submit">Show reservations</button>
-          <p class="hint" id="code-hint"><span id="code-hint-text"></span><button type="button" class="link-btn" id="resend">Send a new code</button></p>
-          <p class="field-error" id="code-error" hidden></p>
-        </form>
-
         <div id="history">
           <p class="empty">Your upcoming and past reservations appear here.</p>
         </div>
@@ -527,6 +603,60 @@ const CONFIG = {
       </div>
     </section>
   </main>
+
+  <!-- ===== Booking window (CONFIG.bookOnSite) ===== -->
+  <dialog class="book" id="book" aria-labelledby="book-title">
+    <div class="book-inner">
+      <div class="book-top">
+        <div>
+          <span class="code" id="book-code"></span>
+          <h2 id="book-title">Reserve equipment</h2>
+        </div>
+        <button class="icon-btn" id="book-close" type="button" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+
+      <div id="book-pick">
+        <p class="book-lede">Pick one or more 1-hour time slots, on one day or across several days. All times are in <span data-tz>KST</span>.</p>
+        <div class="date-nav">
+          <button class="icon-btn" id="book-prev" type="button" aria-label="Previous day">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+          </button>
+          <input class="date-input" id="book-date" type="date" aria-label="Date">
+          <button class="icon-btn" id="book-next" type="button" aria-label="Next day">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+          </button>
+          <button class="text-btn" id="book-today" type="button">Today</button>
+        </div>
+        <h3 class="book-day" id="book-day"></h3>
+        <div class="hours" id="book-hours" role="group" aria-label="1-hour time slots"></div>
+        <ul class="legend" aria-label="Legend">
+          <li><span class="key available"></span>Available</li>
+          <li><span class="key selected"></span>Selected</li>
+          <li><span class="key taken"></span>Reserved</li>
+          <li><span class="key past"></span>Past</li>
+        </ul>
+        <div class="book-summary" id="book-summary" aria-live="polite"></div>
+        <form class="book-form" id="book-form" novalidate>
+          <label>Name<input id="book-name" name="name" type="text" autocomplete="name" maxlength="80"></label>
+          <label>Email<input id="book-email" name="email" type="email" autocomplete="email" placeholder="name@company.com"></label>
+          <p class="field-error" id="book-error" role="alert" hidden></p>
+          <div class="book-actions"><button class="btn-primary" id="book-submit" type="submit">Reserve</button></div>
+        </form>
+      </div>
+
+      <div id="book-done" hidden>
+        <p class="book-ok" id="book-ok" tabindex="-1">Reservation confirmed</p>
+        <ul class="book-list" id="book-done-list"></ul>
+        <p class="book-lede" id="book-done-note"></p>
+        <div class="book-actions">
+          <button class="text-btn" id="book-more" type="button">Reserve more</button>
+          <button class="btn-primary" id="book-finish" type="button">Done</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
 
   <footer class="site-footer">
     <div class="wrap">MnM Central Research Facilities</div>
@@ -572,8 +702,17 @@ const CONFIG = {
     toastTimer = setTimeout(() => toastEl.classList.remove("show"), 3200);
   }
 
-  /* A link to the Google Calendar booking page, or a notice if the link is still empty. */
-  function bookingLink(eq, className, label) {
+  /* Reserve control: opens this site's booking window (CONFIG.bookOnSite), or links to
+     the Google Calendar booking page, or shows a notice if that link is still empty. */
+  function bookingLink(eq, className, label, getDate) {
+    if (CONFIG.bookOnSite) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = className;
+      btn.textContent = label;
+      btn.addEventListener("click", () => openBooking(eq, getDate && getDate()));
+      return btn;
+    }
     const url = (eq.bookingUrl || "").trim();
     const ready = /^https?:\/\//i.test(url);
     const a = document.createElement("a");
@@ -633,17 +772,16 @@ const CONFIG = {
   /* ---------- data source ----------
      When CONFIG.dataUrl is set (Google Apps Script web app, see Code.gs), the page calls:
        dataUrl?action=status&date=YYYY-MM-DD
-         -> { "reservations": [ { "equipment": "MnM-01", "start": "09:00", "end": "11:00" } ] }
-       dataUrl?action=sendCode&email=name@company.com
-         -> { "ok": true }   (emails a 6-digit code if that email has reservations)
-       dataUrl?action=history&email=name@company.com&code=123456
+         -> { "reservations": [ { "equipment": "MnM-01", "start": "09:00", "end": "11:00",
+                                  "name": "who reserved it (optional)" } ] }
+       dataUrl?action=history&email=name@company.com
          -> { "reservations": [ { "equipment": "MnM-01", "date": "YYYY-MM-DD", "start": "09:00",
                                   "end": "11:00", "status": "upcoming" | "completed" } ] }
+       POST dataUrl with body { "action": "book", "equipment": "MnM-01", "name": "...", "email": "...",
+                                "slots": [ "YYYY-MM-DD HH:00", ... ] }   (each slot is 1 hour)
+         -> { "reservations": [ { "equipment", "date", "start", "end" } ], "invited": true }
      Errors come back as { "error": "message" }. Times are facility local time. */
-  async function api(params) {
-    const url = new URL(CONFIG.dataUrl.trim());
-    Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
-    const res = await fetch(url);
+  async function readJson(res) {
     if (!res.ok) throw new Error("HTTP " + res.status);
     const json = await res.json();
     if (json.error) {
@@ -653,18 +791,29 @@ const CONFIG = {
     }
     return json;
   }
+  async function api(params) {
+    const url = new URL(CONFIG.dataUrl.trim());
+    Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
+    return readJson(await fetch(url));
+  }
+  /* A plain-text body keeps the request "simple", so the browser sends it to
+     Apps Script without a CORS preflight that Apps Script would refuse. */
+  async function apiPost(body) {
+    return readJson(await fetch(CONFIG.dataUrl.trim(), { method: "POST", body: JSON.stringify(body) }));
+  }
 
   const Data = {
     async status(date) {
       if (!LIVE) return { reservations: Example.day(date) };
       return api({ action: "status", date });
     },
-    async sendCode(email) {
-      return api({ action: "sendCode", email });
-    },
-    async history(email, code) {
+    async history(email) {
       if (!LIVE) { await wait(300); return { reservations: Example.mine(facilityNow().date) }; }
-      return api({ action: "history", email, code });
+      return api({ action: "history", email });
+    },
+    async book(req) {
+      if (!LIVE) { await wait(400); return { reservations: slotRanges(req.slots), invited: false }; }
+      return apiPost({ action: "book", ...req });
     }
   };
   const OFFLINE_MSG = "Couldn't reach the reservation server. Check your connection and try again.";
@@ -698,9 +847,11 @@ const CONFIG = {
   function intervals(list, code) {
     return list
       .filter((r) => r.equipment === code)
-      .map((r) => ({ s: toMin(r.start), e: toMin(r.end) }))
+      .map((r) => ({ s: toMin(r.start), e: toMin(r.end), name: String(r.name || "").trim() }))
       .sort((a, b) => a.s - b.s);
   }
+
+  const timeSpan = (r) => (r.s <= 0 && r.e >= 24 * 60 ? "All day" : `${toHHMM(r.s)}–${toHHMM(r.e)}`);
 
   function merged(items) {
     const out = [];
@@ -774,6 +925,11 @@ const CONFIG = {
         cls = "neutral"; text = `${items.length} reservation${items.length > 1 ? "s" : ""}`;
         sub = `${fmtHours(hours)} reserved`;
       }
+      /* The day's reservations of this equipment, with who reserved each one. */
+      const done = (r) => isPast || (isToday && r.e <= now.minutes);
+      const rows = items.map((r) =>
+        `<li${done(r) ? ' class="done"' : ""}><span class="sc-time">${esc(timeSpan(r))}</span>` +
+        (r.name ? `<span class="sc-who">${esc(r.name)}</span>` : "") + "</li>").join("");
       const li = document.createElement("li");
       li.innerHTML = `
         <div class="status-card">
@@ -781,8 +937,9 @@ const CONFIG = {
           <div class="name">${esc(eq.name)}</div>
           <div class="state ${cls}">${esc(text)}</div>
           ${sub ? `<div class="sc-sub">${esc(sub)}</div>` : ""}
+          ${rows ? `<ul class="sc-list" aria-label="Reservations">${rows}</ul>` : ""}
         </div>`;
-      li.querySelector(".sc-top").appendChild(bookingLink(eq, "sc-link", "Reserve"));
+      li.querySelector(".sc-top").appendChild(bookingLink(eq, "sc-link", "Reserve", () => statusState.date));
       wrap.appendChild(li);
     });
   }
@@ -804,7 +961,7 @@ const CONFIG = {
     EQUIP.forEach((eq) => {
       const items = intervals(list, eq.code).filter((r) => r.e > START && r.s < END);
       const summary = items.length
-        ? "Reserved " + items.map((r) => `${toHHMM(r.s)} to ${toHHMM(r.e)}`).join(", ")
+        ? "Reserved " + items.map((r) => `${toHHMM(r.s)} to ${toHHMM(r.e)}${r.name ? ` by ${r.name}` : ""}`).join(", ")
         : "No reservations";
       html += `<div class="tl-row"><div class="tl-head"><span class="code">${esc(eq.code)}</span>` +
               `<span class="name">${esc(eq.name)}</span><span class="sr-only">${esc(summary)}</span></div><div class="tl-track">`;
@@ -817,8 +974,12 @@ const CONFIG = {
         const label = r.s <= 0 && r.e >= 24 * 60 ? "All day"
                     : r.e - r.s >= 2 * unit ? `${toHHMM(r.s)}–${toHHMM(r.e)}`
                     : r.e - r.s >= unit ? toHHMM(r.s) : "";
+        /* The name shows on blocks wide enough for text; the tooltip always has it. */
+        const who = r.name && r.e - r.s >= unit ? r.name : "";
         html += `<div class="slot${done ? " done" : ""}" style="left:calc(${left}% + 1px);width:calc(${width}% - 2px)" ` +
-                `title="${esc(eq.name)}: reserved ${toHHMM(r.s)}–${toHHMM(r.e)}" aria-hidden="true">${label}</div>`;
+                `title="${esc(eq.name)}: reserved ${toHHMM(r.s)}–${toHHMM(r.e)}${r.name ? " by " + esc(r.name) : ""}" aria-hidden="true">` +
+                (who ? `<span class="slot-who">${esc(who)}</span>` : "") +
+                (label ? `<span class="slot-time">${label}</span>` : "") + "</div>";
       });
       html += "</div></div>";
     });
@@ -911,21 +1072,14 @@ const CONFIG = {
       </div>`;
   }
 
-  /* Live mode: email -> 6-digit code sent to that email -> reservations.
-     Example mode: email -> example reservations. */
+  /* Email -> that email's reservations (example reservations while CONFIG.dataUrl is empty). */
   function bindHistory() {
     const lookup = $("#lookup");
-    const verify = $("#verify");
     const emailInput = $("#email");
-    const codeInput = $("#code");
     const lookupBtn = $("#lookup-btn");
-    const verifyBtn = $("#verify-btn");
-    const resend = $("#resend");
     const box = $("#history");
     const EMPTY = '<p class="empty">Your upcoming and past reservations appear here.</p>';
-    const lookupLabel = LIVE ? "Send code" : "Show reservations";
-    let pendingEmail = "";
-    let resendTimer;
+    const lookupLabel = "Show reservations";
 
     lookupBtn.textContent = lookupLabel;
     try { emailInput.value = localStorage.getItem("mnm-email") || ""; } catch (e) { /* storage unavailable */ }
@@ -941,10 +1095,10 @@ const CONFIG = {
       btn.disabled = busy;
       btn.textContent = busy ? "Loading…" : label;
     }
-    async function showReservations(email, code) {
+    async function showReservations(email) {
       box.innerHTML = '<p class="empty">Loading reservations…</p>';
       const now = facilityNow();
-      const json = await Data.history(email, code);
+      const json = await Data.history(email);
       hist.items = (json.reservations || []).map((r) => normalize(r, now));
       hist.email = email;
       hist.filter = "all";
@@ -965,56 +1119,13 @@ const CONFIG = {
 
       setBusy(lookupBtn, true);
       try {
-        if (LIVE) {
-          await Data.sendCode(email);
-          pendingEmail = email;
-          verify.hidden = false;
-          codeInput.value = "";
-          setError("#code-error", codeInput, "");
-          $("#code-hint-text").textContent = `If ${email} has reservations, a 6-digit code is on its way to it. The code works for 10 minutes.`;
-          resend.disabled = true;
-          clearTimeout(resendTimer);
-          resendTimer = setTimeout(() => { resend.disabled = false; }, 60000);
-          codeInput.focus();
-        } else {
-          await showReservations(email);
-        }
+        await showReservations(email);
       } catch (err) {
         box.innerHTML = EMPTY;
         setError("#email-error", emailInput, err.fromServer ? err.message : OFFLINE_MSG);
       } finally {
         setBusy(lookupBtn, false, lookupLabel);
       }
-    });
-
-    verify.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const code = codeInput.value.trim();
-      if (!/^\d{6}$/.test(code)) {
-        setError("#code-error", codeInput, "Enter the 6-digit code from the email.");
-        codeInput.focus();
-        return;
-      }
-      setError("#code-error", codeInput, "");
-      setBusy(verifyBtn, true);
-      try {
-        await showReservations(pendingEmail, code);
-      } catch (err) {
-        box.innerHTML = EMPTY;
-        setError("#code-error", codeInput, err.fromServer ? err.message : OFFLINE_MSG);
-        codeInput.focus();
-      } finally {
-        setBusy(verifyBtn, false, "Show reservations");
-      }
-    });
-
-    resend.addEventListener("click", () => {
-      emailInput.value = pendingEmail;
-      lookup.requestSubmit();
-    });
-
-    emailInput.addEventListener("input", () => {
-      if (!verify.hidden && emailInput.value.trim() !== pendingEmail) verify.hidden = true;
     });
 
     box.addEventListener("click", (e) => {
@@ -1026,9 +1137,188 @@ const CONFIG = {
         return;
       }
       if (e.target.closest("#change-email")) {
-        verify.hidden = true;
         emailInput.focus();
         emailInput.select();
+      }
+    });
+  }
+
+  /* ---------- Booking window: several 1-hour slots at once (CONFIG.bookOnSite) ---------- */
+  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const book = { eq: null, date: "", selected: new Set(), days: new Map(), seq: 0 };
+  const slotKey = (date, h) => `${date} ${pad(h)}:00`;
+
+  /* "YYYY-MM-DD HH:00" slots -> [{ date, start, end }], with back-to-back hours of a day joined. */
+  function slotRanges(slots) {
+    const out = [];
+    [...new Set(slots)].sort().forEach((k) => {
+      const date = k.slice(0, 10);
+      const s = Number(k.slice(11, 13)) * 60;
+      const last = out[out.length - 1];
+      if (last && last.date === date && last.e === s) last.e += 60;
+      else out.push({ date, s, e: s + 60 });
+    });
+    return out.map((r) => ({ date: r.date, start: toHHMM(r.s), end: toHHMM(r.e) }));
+  }
+  const rangeText = (r) => `${fmtDate(r.date, { weekday: "short", month: "short", day: "numeric" })}, ${r.start}–${r.end}`;
+
+  function setBookError(msg) {
+    const el = $("#book-error");
+    el.textContent = msg || "";
+    el.hidden = !msg;
+  }
+
+  function openBooking(eq, date) {
+    const today = facilityNow().date;
+    if (book.eq !== eq.code) book.selected.clear();
+    book.eq = eq.code;
+    book.date = date && date > today ? date : today;
+    book.days.clear();
+    $("#book-code").textContent = eq.code;
+    $("#book-title").textContent = `Reserve ${eq.name}`;
+    $("#book-pick").hidden = false;
+    $("#book-done").hidden = true;
+    setBookError("");
+    try {
+      const saved = JSON.parse(localStorage.getItem("mnm-booker") || "{}");
+      if (!$("#book-name").value) $("#book-name").value = saved.name || "";
+      if (!$("#book-email").value) $("#book-email").value = saved.email || localStorage.getItem("mnm-email") || "";
+    } catch (e) { /* storage unavailable */ }
+    const dlg = $("#book");
+    if (!dlg.open) dlg.showModal();
+    renderBookingDay();
+  }
+
+  async function renderBookingDay(fresh) {
+    const seq = ++book.seq;
+    const date = book.date;
+    const now = facilityNow();
+    $("#book-date").value = date;
+    $("#book-date").min = now.date;
+    $("#book-prev").disabled = date <= now.date;
+    $("#book-day").innerHTML =
+      esc(fmtDate(date, { weekday: "long", year: "numeric", month: "long", day: "numeric" })) +
+      (date === now.date ? ' <span class="pill">Today</span>' : "");
+    const grid = $("#book-hours");
+    let list = fresh ? null : book.days.get(date);
+    if (!list) {
+      grid.setAttribute("aria-busy", "true");
+      grid.innerHTML = '<p class="message">Loading time slots…</p>';
+      try {
+        list = intervals((await Data.status(date)).reservations || [], book.eq);
+      } catch (err) {
+        if (seq !== book.seq) return;
+        grid.removeAttribute("aria-busy");
+        grid.innerHTML = '<p class="message">Couldn\'t load the time slots. Check your connection and try again.</p>';
+        return;
+      }
+      if (seq !== book.seq) return;
+      book.days.set(date, list);
+      grid.removeAttribute("aria-busy");
+    }
+    let dropped = 0;
+    let html = "";
+    for (let h = CONFIG.dayStart; h < CONFIG.dayEnd; h++) {
+      const s = h * 60;
+      const e = s + 60;
+      const key = slotKey(date, h);
+      const taken = list.find((r) => r.s < e && r.e > s);
+      const past = date < now.date || (date === now.date && e <= now.minutes);
+      if ((taken || past) && book.selected.delete(key)) dropped += 1;
+      const span = `${toHHMM(s)}–${toHHMM(e)}`;
+      const label = taken ? `${span}, reserved${taken.name ? " by " + taken.name : ""}` : past ? `${span}, past` : span;
+      html += `<button type="button" class="hour${taken ? " taken" : past ? " past" : ""}" data-key="${key}" ` +
+              `aria-pressed="${book.selected.has(key)}" aria-label="${esc(label)}"${taken || past ? " disabled" : ""}>${toHHMM(s)}</button>`;
+    }
+    grid.innerHTML = html;
+    if (dropped && $("#book-error").hidden) {
+      setBookError(`${dropped} selected slot${dropped > 1 ? "s are" : " is"} no longer available and ${dropped > 1 ? "were" : "was"} removed from your selection.`);
+    }
+    renderBookingSummary();
+  }
+
+  function renderBookingSummary() {
+    const n = book.selected.size;
+    const box = $("#book-summary");
+    $("#book-submit").textContent = n ? `Reserve ${n} hour${n > 1 ? "s" : ""}` : "Reserve";
+    if (!n) {
+      box.textContent = "No time slots selected yet. Select the hours you need; you can change the day and keep selecting.";
+      return;
+    }
+    box.innerHTML =
+      `<div class="book-sum-head"><span>${n} hour${n > 1 ? "s" : ""} selected</span>` +
+      `<button type="button" class="link-btn" id="book-clear">Clear</button></div>` +
+      `<ul class="book-list">${slotRanges([...book.selected]).map((r) => `<li>${esc(rangeText(r))}</li>`).join("")}</ul>`;
+  }
+
+  function bindBooking() {
+    const dlg = $("#book");
+    const today = () => facilityNow().date;
+    const go = (date) => { book.date = date < today() ? today() : date; renderBookingDay(); };
+    $("#book-prev").addEventListener("click", () => go(addDays(book.date, -1)));
+    $("#book-next").addEventListener("click", () => go(addDays(book.date, 1)));
+    $("#book-today").addEventListener("click", () => go(today()));
+    $("#book-date").addEventListener("change", (e) => { if (e.target.value) go(e.target.value); });
+    $("#book-close").addEventListener("click", () => dlg.close());
+    $("#book-finish").addEventListener("click", () => dlg.close());
+    $("#book-more").addEventListener("click", () => {
+      $("#book-done").hidden = true;
+      $("#book-pick").hidden = false;
+      renderBookingDay(true);
+    });
+    /* After the window closes, Reservation Status shows any new booking. */
+    dlg.addEventListener("close", () => { if (!$("#panel-status").hidden) renderStatus(); });
+
+    $("#book-hours").addEventListener("click", (e) => {
+      const btn = e.target.closest(".hour");
+      if (!btn || btn.disabled) return;
+      const key = btn.dataset.key;
+      if (!book.selected.delete(key)) book.selected.add(key);
+      btn.setAttribute("aria-pressed", String(book.selected.has(key)));
+      setBookError("");
+      renderBookingSummary();
+    });
+    ["#book-name", "#book-email"].forEach((sel) => $(sel).addEventListener("input", () => setBookError("")));
+    $("#book-summary").addEventListener("click", (e) => {
+      if (!e.target.closest("#book-clear")) return;
+      book.selected.clear();
+      setBookError("");
+      renderBookingDay();
+    });
+
+    $("#book-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = $("#book-name").value.trim();
+      const email = $("#book-email").value.trim();
+      const slots = [...book.selected].sort();
+      if (!slots.length) { setBookError("Select at least one time slot."); return; }
+      if (!name) { setBookError("Enter your name."); $("#book-name").focus(); return; }
+      if (!EMAIL_RE.test(email)) { setBookError("Enter a valid email, like name@company.com."); $("#book-email").focus(); return; }
+      setBookError("");
+      const btn = $("#book-submit");
+      btn.disabled = true;
+      btn.textContent = "Reserving…";
+      try {
+        const json = await Data.book({ equipment: book.eq, name, email, slots });
+        try {
+          localStorage.setItem("mnm-booker", JSON.stringify({ name, email }));
+          localStorage.setItem("mnm-email", email);
+        } catch (e2) { /* storage unavailable */ }
+        $("#book-done-list").innerHTML = (json.reservations || []).map((r) => `<li>${esc(rangeText(r))}</li>`).join("");
+        $("#book-done-note").textContent =
+          (json.invited ? `A Google Calendar invitation is on its way to ${email}. ` : "") +
+          "To change or cancel a reservation, contact the facility manager.";
+        book.selected.clear();
+        book.days.clear();
+        $("#book-pick").hidden = true;
+        $("#book-done").hidden = false;
+        $("#book-ok").focus();
+      } catch (err) {
+        setBookError(err.fromServer ? err.message : OFFLINE_MSG);
+        if (err.fromServer) { book.days.clear(); renderBookingDay(); }
+      } finally {
+        btn.disabled = false;
+        renderBookingSummary();
       }
     });
   }
@@ -1067,9 +1357,11 @@ const CONFIG = {
   document.addEventListener("DOMContentLoaded", () => {
     document.querySelectorAll("[data-example]").forEach((n) => { n.hidden = LIVE; });
     document.querySelectorAll("[data-tz]").forEach((n) => { n.textContent = CONFIG.timeZoneLabel; });
+    if (!CONFIG.bookOnSite) $("#reserve-note").textContent = "Reserve Equipment opens the system's Google Calendar booking page in a new tab.";
     renderEquipment();
     bindStatus();
     bindHistory();
+    bindBooking();
     route(false);
     window.addEventListener("hashchange", () => route(true));
     /* Coming back from the Google booking tab shows the new reservation right away. */

@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -201,6 +200,7 @@ const CONFIG = {
   .legend li { display: flex; align-items: center; gap: 8px; }
   .key { width: 14px; height: 14px; border-radius: 4px; flex: none; }
   .key.reserved { background: var(--cobalt); }
+  .key.people { background: linear-gradient(135deg, #1D4ED8 0 34%, #C2410C 34% 67%, #047857 67%); }
   .key.available { background: var(--paper); border: 1px solid var(--line); }
   .key.past { background: repeating-linear-gradient(135deg, #DDE4F1 0 3px, #FFFFFF 3px 6px); border: 1px solid var(--line); }
   .key.now { width: 2px; height: 16px; border-radius: 1px; background: var(--now); }
@@ -235,48 +235,69 @@ const CONFIG = {
   .state.neutral { color: var(--slate); }
   .sc-sub { margin-top: 2px; color: var(--slate); font-size: 14px; }
 
-  .timeline { --head: 196px; overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
-  .tl { position: relative; min-width: 780px; }
-  .tl-row { display: grid; grid-template-columns: var(--head) 1fr; border-top: 1px solid var(--line); }
-  .tl-row:first-child { border-top: 0; }
-  .tl-head {
-    position: sticky; left: 0; z-index: 2;
-    display: flex; flex-direction: column; justify-content: center;
-    padding: 12px 16px;
-    border-right: 1px solid var(--line);
-    background: var(--paper);
+  /* Schedule: one column per equipment, one row per hour, with its own scrollbar */
+  .timeline {
+    --time-col: 76px; --row-h: 56px; --col-min: 200px; --head-h: 64px;
+    height: min(640px, 72vh); overflow: auto; overscroll-behavior: contain;
+    border: 1px solid var(--line); border-radius: 12px; background: var(--paper);
   }
-  .tl-head .code { color: var(--cobalt); font-size: 13px; font-weight: 500; }
-  .tl-head .name { font-size: 15px; font-weight: 600; line-height: 1.3; }
-  .tl-track {
-    position: relative; min-height: 64px;
-    background-image: linear-gradient(to right, var(--grid) 1px, transparent 1px);
-    background-size: calc(100% / var(--hours)) 100%;
+  .timeline:focus-visible { outline: 3px solid var(--cobalt); outline-offset: 2px; }
+  .sched {
+    display: grid;
+    grid-template-columns: var(--time-col) repeat(var(--cols), minmax(var(--col-min), 1fr));
+    min-width: calc(var(--time-col) + var(--cols) * var(--col-min));
   }
-  .tl-scale .tl-head { color: var(--slate); font-size: 13px; font-weight: 600; background: var(--mist-2); }
-  .tl-scale .tl-track { min-height: 40px; background: var(--mist-2); }
-  .tick {
-    position: absolute; top: 50%;
-    transform: translate(6px, -50%);
+  .sched-corner, .sched-head {
+    position: sticky; top: 0; z-index: 4;
+    height: var(--head-h); padding: 12px 14px;
+    border-bottom: 1px solid var(--line);
+    background: var(--mist-2);
+  }
+  .sched-corner { left: 0; z-index: 5; display: flex; align-items: flex-end; color: var(--slate); font-size: 13px; font-weight: 600; }
+  .sched-head { border-left: 1px solid var(--line); }
+  .sched-head .code { display: block; color: var(--cobalt); font-size: 13px; font-weight: 500; }
+  .sched-head .name { display: block; font-size: 15px; font-weight: 600; line-height: 1.3; }
+  .sched-times, .sched-col {
+    height: calc(var(--rows) * var(--row-h));
+    background-image: linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+    background-size: 100% var(--row-h);
+  }
+  .sched-times { position: sticky; left: 0; z-index: 3; background-color: var(--paper); }
+  .sched-times > span {
+    position: absolute; right: 10px;
     color: var(--slate); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap;
   }
-  .tl-past {
-    position: absolute; top: 0; bottom: 0; left: 0;
+  .sched-col { position: relative; border-left: 1px solid var(--line); }
+  .sched-past {
+    position: absolute; top: 0; left: 0; right: 0;
     background: repeating-linear-gradient(135deg, rgba(81, 96, 126, .09) 0 4px, transparent 4px 9px);
     pointer-events: none;
   }
-  .slot {
-    position: absolute; top: 12px; bottom: 12px; z-index: 1;
-    display: flex; flex-direction: column; justify-content: center; align-items: flex-start;
-    overflow: hidden; padding: 0 8px;
-    border-radius: 6px;
-    background: var(--cobalt); color: #FFFFFF;
-    font-size: 13px; font-weight: 500; line-height: 1.25; font-variant-numeric: tabular-nums; white-space: nowrap;
+  .sched-slot {
+    position: absolute; left: 6px; right: 6px; z-index: 1;
+    overflow: hidden; overflow: clip;   /* clip, not hidden, so the label can stay in view while scrolling */
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: var(--c, var(--cobalt)); color: #FFFFFF;
+    font-size: 13px; line-height: 1.3; font-variant-numeric: tabular-nums;
+    box-shadow: 0 1px 2px rgba(13, 27, 62, .2);
   }
-  .slot > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-  .slot-who { font-weight: 600; }
-  .slot-who + .slot-time { font-size: 12px; opacity: .85; }
-  .slot.done { background: #8EA6E0; }
+  .sched-slot .lbl {
+    position: sticky; top: calc(var(--head-h) + 6px);
+    display: flex; flex-direction: column; gap: 1px; min-width: 0;
+  }
+  .sched-slot .lbl > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sched-slot .who { font-weight: 600; }
+  .sched-slot .when { font-size: 12px; opacity: .9; }
+  .sched-slot.short { display: flex; align-items: center; padding: 0 10px; }
+  .sched-slot.short .lbl { position: static; flex-direction: row; align-items: center; gap: 8px; }
+  .sched-slot.done { opacity: .55; }
+  .sched-now { position: absolute; left: 0; right: 0; z-index: 2; height: 2px; margin-top: -1px; background: var(--now); pointer-events: none; }
+  .sched-times > .sched-now-label {
+    right: 6px; z-index: 1; transform: translateY(-50%);
+    padding: 1px 6px; border-radius: 999px;
+    background: var(--now); color: #FFFFFF; font-size: 11px; font-weight: 600;
+  }
 
   /* Who reserved what, listed in each status card */
   .sc-list {
@@ -289,17 +310,7 @@ const CONFIG = {
   .sc-list li.done { color: var(--slate); }
   .sc-time { flex: none; color: var(--slate); font-variant-numeric: tabular-nums; }
   .sc-who { min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
-  .tl-now {
-    position: absolute; top: 0; bottom: 0; z-index: 0;
-    left: calc(var(--head) + (100% - var(--head)) * var(--p));
-    width: 2px; margin-left: -1px;
-    background: var(--now); pointer-events: none;
-  }
-  .tl-now::before {
-    content: ""; position: absolute; top: 0; left: 50%;
-    width: 8px; height: 8px; border-radius: 50%;
-    transform: translateX(-50%); background: var(--now);
-  }
+  .sc-dot { flex: none; align-self: center; width: 10px; height: 10px; border-radius: 3px; }
   .message { margin: 0; padding: 28px 20px; color: var(--slate); text-align: center; }
 
   /* ---------- Sheet 3: my reservations ---------- */
@@ -424,6 +435,9 @@ const CONFIG = {
   }
   .book-form input:focus { outline: 2px solid var(--cobalt); outline-offset: -1px; border-color: var(--cobalt); }
   .book-form .field-error { grid-column: 1 / -1; }
+  .book-form .req { color: var(--red); }
+  .book-form input[aria-invalid="true"] { border-color: var(--red); }
+  .book-req { grid-column: 1 / -1; margin: -4px 0 0; color: var(--slate); font-size: 13px; }
   .book-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; }
   .book-ok { display: flex; align-items: center; gap: 8px; margin: 10px 0 4px; color: var(--green); font-size: 18px; font-weight: 600; }
   .book-ok::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: currentColor; flex: none; }
@@ -471,9 +485,9 @@ const CONFIG = {
     .eq-grid { grid-template-columns: 1fr; gap: 16px; }
     .eq-body { padding: 18px 18px 20px; }
     .eq-body h3 { font-size: 19px; }
-    .timeline { --head: 132px; }
-    .tl-head { padding: 10px 12px; }
-    .tl-head .name { font-size: 14px; }
+    .timeline { --time-col: 58px; --row-h: 52px; --col-min: 150px; --head-h: 60px; }
+    .sched-corner, .sched-head { padding: 10px 10px; }
+    .sched-head .name { font-size: 14px; }
 
     .res-table thead { display: none; }
     .res-table, .res-table tbody { display: block; }
@@ -562,7 +576,7 @@ const CONFIG = {
             <button class="text-btn" id="today" type="button">Today</button>
           </div>
           <ul class="legend" aria-label="Legend">
-            <li><span class="key reserved"></span>Reserved</li>
+            <li><span class="key people"></span>Reserved (one color per person)</li>
             <li><span class="key available"></span>Available</li>
             <li><span class="key past"></span>Past</li>
             <li><span class="key now"></span>Now</li>
@@ -575,7 +589,7 @@ const CONFIG = {
             <p class="updated" id="status-updated" hidden></p>
           </div>
           <ul class="status-cards" id="status-cards"></ul>
-          <div class="timeline" id="timeline"></div>
+          <div class="timeline" id="timeline" role="region" aria-label="Reservations by hour" tabindex="0"></div>
         </div>
       </div>
     </section>
@@ -639,8 +653,9 @@ const CONFIG = {
         </ul>
         <div class="book-summary" id="book-summary" aria-live="polite"></div>
         <form class="book-form" id="book-form" novalidate>
-          <label>Name<input id="book-name" name="name" type="text" autocomplete="name" maxlength="80"></label>
-          <label>Email<input id="book-email" name="email" type="email" autocomplete="email" placeholder="name@company.com"></label>
+          <label><span>Name <span class="req" aria-hidden="true">*</span></span><input id="book-name" name="name" type="text" autocomplete="name" maxlength="80" required aria-required="true" placeholder="Your full name"></label>
+          <label><span>Email <span class="req" aria-hidden="true">*</span></span><input id="book-email" name="email" type="email" autocomplete="email" placeholder="name@company.com" required aria-required="true"></label>
+          <p class="book-req">* Required</p>
           <p class="field-error" id="book-error" role="alert" hidden></p>
           <div class="book-actions"><button class="btn-primary" id="book-submit" type="submit">Reserve</button></div>
         </form>
@@ -884,8 +899,9 @@ const CONFIG = {
     }
     if (seq !== statusState.seq) return;
     $("#status-body").removeAttribute("aria-busy");
-    renderStatusCards(list, date, now);
-    renderTimeline(list, date, now);
+    const colorOf = nameColors(list);
+    renderStatusCards(list, date, now, colorOf);
+    renderTimeline(list, date, now, colorOf);
     if (LIVE) {
       const updated = $("#status-updated");
       updated.textContent = `Updated ${toHHMM(facilityNow().minutes)} ${CONFIG.timeZoneLabel}`;
@@ -893,7 +909,29 @@ const CONFIG = {
     }
   }
 
-  function renderStatusCards(list, date, now) {
+  /* One color per booker. A name keeps its color from day to day, and names shown on
+     the same day never share a color (up to 10 names). White text stays readable on all. */
+  const PEOPLE_COLORS = ["#1D4ED8", "#C2410C", "#047857", "#A21CAF", "#0E7490",
+                         "#BE123C", "#4D7C0F", "#6D28D9", "#B45309", "#475569"];
+  function nameColors(list) {
+    const key = (name) => String(name || "").trim().toLowerCase();
+    const hash = (s) => {
+      let h = 2166136261;
+      for (const ch of s) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619); }
+      return h >>> 0;
+    };
+    const map = new Map();
+    const used = new Set();
+    [...new Set(list.map((r) => key(r.name)).filter(Boolean))].sort().forEach((k) => {
+      let i = hash(k) % PEOPLE_COLORS.length;
+      for (let n = 0; n < PEOPLE_COLORS.length && used.has(i); n++) i = (i + 1) % PEOPLE_COLORS.length;
+      used.add(i);
+      map.set(k, PEOPLE_COLORS[i]);
+    });
+    return (name) => map.get(key(name)) || "var(--cobalt)";
+  }
+
+  function renderStatusCards(list, date, now, colorOf) {
     const wrap = $("#status-cards");
     wrap.innerHTML = "";
     const isToday = date === now.date;
@@ -929,7 +967,8 @@ const CONFIG = {
       const done = (r) => isPast || (isToday && r.e <= now.minutes);
       const rows = items.map((r) =>
         `<li${done(r) ? ' class="done"' : ""}><span class="sc-time">${esc(timeSpan(r))}</span>` +
-        (r.name ? `<span class="sc-who">${esc(r.name)}</span>` : "") + "</li>").join("");
+        (r.name ? `<span class="sc-dot" style="background:${colorOf(r.name)}" aria-hidden="true"></span><span class="sc-who">${esc(r.name)}</span>` : "") +
+        "</li>").join("");
       const li = document.createElement("li");
       li.innerHTML = `
         <div class="status-card">
@@ -944,62 +983,65 @@ const CONFIG = {
     });
   }
 
-  function renderTimeline(list, date, now) {
+  /* Schedule: a column per equipment, a row per hour, inside its own scroll box. */
+  function renderTimeline(list, date, now, colorOf) {
     const isToday = date === now.date;
     const isPast = date < now.date;
-    const pct = (m) => ((Math.min(Math.max(m, START), END) - START) / SPAN) * 100;
-    const pastPct = isPast ? 100 : isToday ? pct(now.minutes) : 0;
+    const box = $("#timeline");
+    const rowH = parseFloat(getComputedStyle(box).getPropertyValue("--row-h")) || 56;
+    const y = (m) => ((Math.min(Math.max(m, START), END) - START) / 60) * rowH;
+    const pastY = isPast ? y(END) : isToday ? y(now.minutes) : 0;
+    const nowY = isToday && now.minutes >= START && now.minutes <= END ? y(now.minutes) : -1;
 
-    let html = `<div class="tl" style="--hours:${CONFIG.dayEnd - CONFIG.dayStart}">`;
-    html += '<div class="tl-row tl-scale"><div class="tl-head">Equipment</div><div class="tl-track">';
-    const step = CONFIG.dayEnd - CONFIG.dayStart > 12 ? 2 : 1;
-    for (let h = CONFIG.dayStart; h < CONFIG.dayEnd; h += step) {
-      html += `<span class="tick" style="left:${pct(h * 60)}%">${pad(h)}:00</span>`;
+    let html = `<div class="sched" style="--cols:${EQUIP.length};--rows:${CONFIG.dayEnd - CONFIG.dayStart}">`;
+    html += '<div class="sched-corner" aria-hidden="true">Time</div>';
+    EQUIP.forEach((eq) => {
+      html += `<div class="sched-head" aria-hidden="true"><span class="code">${esc(eq.code)}</span><span class="name">${esc(eq.name)}</span></div>`;
+    });
+    html += '<div class="sched-times" aria-hidden="true">';
+    for (let h = CONFIG.dayStart; h < CONFIG.dayEnd; h++) {
+      const top = y(h * 60) + 5;
+      if (nowY >= 0 && Math.abs(top + 7 - nowY) < 17) continue;   // the "now" badge takes this spot
+      html += `<span style="top:${top}px">${pad(h)}:00</span>`;
     }
-    html += "</div></div>";
+    if (nowY >= 0) html += `<span class="sched-now-label" style="top:${nowY}px">${toHHMM(now.minutes)}</span>`;
+    html += "</div>";
 
     EQUIP.forEach((eq) => {
       const items = intervals(list, eq.code).filter((r) => r.e > START && r.s < END);
       const summary = items.length
-        ? "Reserved " + items.map((r) => `${toHHMM(r.s)} to ${toHHMM(r.e)}${r.name ? ` by ${r.name}` : ""}`).join(", ")
-        : "No reservations";
-      html += `<div class="tl-row"><div class="tl-head"><span class="code">${esc(eq.code)}</span>` +
-              `<span class="name">${esc(eq.name)}</span><span class="sr-only">${esc(summary)}</span></div><div class="tl-track">`;
-      if (pastPct > 0) html += `<div class="tl-past" style="width:${pastPct}%"></div>`;
+        ? "reserved " + items.map((r) => `${toHHMM(r.s)} to ${toHHMM(r.e)}${r.name ? ` by ${r.name}` : ""}`).join(", ")
+        : "no reservations";
+      html += `<div class="sched-col"><span class="sr-only">${esc(eq.code)} ${esc(eq.name)}: ${esc(summary)}.</span>`;
+      if (pastY > 0) html += `<div class="sched-past" style="height:${pastY}px"></div>`;
       items.forEach((r) => {
-        const left = pct(r.s);
-        const width = pct(r.e) - left;
+        const top = y(r.s) + 2;
+        const height = Math.max(y(r.e) - y(r.s) - 4, 18);
         const done = isPast || (isToday && r.e <= now.minutes);
-        const unit = step * 60;
-        const label = r.s <= 0 && r.e >= 24 * 60 ? "All day"
-                    : r.e - r.s >= 2 * unit ? `${toHHMM(r.s)}–${toHHMM(r.e)}`
-                    : r.e - r.s >= unit ? toHHMM(r.s) : "";
-        /* The name shows on blocks wide enough for text; the tooltip always has it. */
-        const who = r.name && r.e - r.s >= unit ? r.name : "";
-        html += `<div class="slot${done ? " done" : ""}" style="left:calc(${left}% + 1px);width:calc(${width}% - 2px)" ` +
-                `title="${esc(eq.name)}: reserved ${toHHMM(r.s)}–${toHHMM(r.e)}${r.name ? " by " + esc(r.name) : ""}" aria-hidden="true">` +
-                (who ? `<span class="slot-who">${esc(who)}</span>` : "") +
-                (label ? `<span class="slot-time">${label}</span>` : "") + "</div>";
+        html += `<div class="sched-slot${done ? " done" : ""}${height < 44 ? " short" : ""}" ` +
+                `style="top:${top}px;height:${height}px;--c:${colorOf(r.name)}" ` +
+                `title="${esc(eq.name)}: ${esc(timeSpan(r))}${r.name ? ", " + esc(r.name) : ""}" aria-hidden="true">` +
+                '<span class="lbl">' + (r.name ? `<span class="who">${esc(r.name)}</span>` : "") +
+                `<span class="when">${esc(timeSpan(r))}</span></span></div>`;
       });
-      html += "</div></div>";
+      if (nowY >= 0) html += `<div class="sched-now" style="top:${nowY}px" aria-hidden="true"></div>`;
+      html += "</div>";
     });
-
-    if (isToday && now.minutes >= START && now.minutes <= END) {
-      html += `<div class="tl-now" style="--p:${pct(now.minutes) / 100}" aria-hidden="true"></div>`;
-    }
     html += "</div>";
-    const box = $("#timeline");
-    box.innerHTML = html;
 
-    /* After a date change, scroll a narrow timeline so the current time is in view. */
+    /* Keep the reader's place on the 2-minute refresh; after a date change, jump to now
+       (today), to the first reservation, or to 08:00. */
+    const keepTop = box.scrollTop;
+    const keepLeft = box.scrollLeft;
+    box.innerHTML = html;
     if (statusState.resetScroll) {
       statusState.resetScroll = false;
-      const head = parseFloat(getComputedStyle(box).getPropertyValue("--head")) || 0;
-      const track = box.scrollWidth - head;
-      const view = box.clientWidth - head;
-      box.scrollLeft = isToday && track > view
-        ? Math.max(0, (track * pct(now.minutes)) / 100 - view / 3)
-        : 0;
+      const first = list.length ? Math.min(...list.map((r) => toMin(r.start))) : 8 * 60;
+      box.scrollTop = Math.max(0, y(isToday ? now.minutes : first) - box.clientHeight / 3);
+      box.scrollLeft = 0;
+    } else {
+      box.scrollTop = keepTop;
+      box.scrollLeft = keepLeft;
     }
   }
 
@@ -1278,7 +1320,10 @@ const CONFIG = {
       setBookError("");
       renderBookingSummary();
     });
-    ["#book-name", "#book-email"].forEach((sel) => $(sel).addEventListener("input", () => setBookError("")));
+    ["#book-name", "#book-email"].forEach((sel) => $(sel).addEventListener("input", (e) => {
+      e.target.removeAttribute("aria-invalid");
+      setBookError("");
+    }));
     $("#book-summary").addEventListener("click", (e) => {
       if (!e.target.closest("#book-clear")) return;
       book.selected.clear();
@@ -1292,8 +1337,18 @@ const CONFIG = {
       const email = $("#book-email").value.trim();
       const slots = [...book.selected].sort();
       if (!slots.length) { setBookError("Select at least one time slot."); return; }
-      if (!name) { setBookError("Enter your name."); $("#book-name").focus(); return; }
-      if (!EMAIL_RE.test(email)) { setBookError("Enter a valid email, like name@company.com."); $("#book-email").focus(); return; }
+      if (!name) {
+        setBookError("Name is required. Enter your full name.");
+        $("#book-name").setAttribute("aria-invalid", "true");
+        $("#book-name").focus();
+        return;
+      }
+      if (!EMAIL_RE.test(email)) {
+        setBookError("Enter a valid email, like name@company.com.");
+        $("#book-email").setAttribute("aria-invalid", "true");
+        $("#book-email").focus();
+        return;
+      }
       setBookError("");
       const btn = $("#book-submit");
       btn.disabled = true;
